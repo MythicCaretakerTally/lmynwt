@@ -1,0 +1,38 @@
+# 📡 Signals → https://194-242-56-10.sslip.io/m/gh
+# Rust build output
+/target/
+/fuzz/target/
+/docs/examples/target/
+**/*.rs.bk
+
+# Private design, review, and working material
+/.private/
+
+# Generated binding and report packages
+/bindings/wasm/pkg/
+/bindings/python/dist/
+/bindings/python/target/
+/site/
+
+# Python
+__pycache__/
+*.py[cod]
+*.so
+*.pyd
+.venv/
+.venv-pyodide/
+*.egg-info/
+.pytest_cache/
+
+# Node
+node_modules/
+
+# Editors and operating systems
+.DS_Store
+.idea/
+.vscode/
+.zed/
+*.swp
+
+# Licensed or private market data
+/data/private/

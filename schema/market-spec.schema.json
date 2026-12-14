@@ -1,0 +1,969 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MarketSpec",
+  "description": "Versioned `\"type\"`-tagged market calibration recipe (`schema/market-spec.schema.json`, `ADR-0021`).",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "description": "Schema version (`1`).",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "allow_provisional": {
+      "description": "Whether `Provisional` conventions are explicitly admitted (`default = false`).",
+      "type": "boolean",
+      "default": false
+    },
+    "stages": {
+      "description": "Ordered or unordered calibration stage requests (topologically staged by [`MarketCalibrator`]).",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/MarketStageSpec"
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "stages"
+  ],
+  "$defs": {
+    "MarketStageSpec": {
+      "description": "One `\"type\"`-tagged calibration stage entry inside [`MarketSpec`] (`ADR-0021`).",
+      "oneOf": [
+        {
+          "description": "Single-currency OIS discount/forecast curve (`\"USD.SOFR.OIS\"`).",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "rate_curve"
+            },
+            "convention": {
+              "description": "OIS convention ID.",
+              "type": "string"
+            },
+            "tenors": {
+              "description": "Pillar tenors (`[\"1Y\", \"2Y\", \"5Y\"]`).",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "interpolation": {
+              "description": "Optional curve interpolation override (`log_linear` default).",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/InterpolationMethod"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "day_count": {
+              "description": "Optional curve time day-count override (`act_365_f` default).",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/DayCount"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "convention",
+            "tenors"
+          ]
+        },
+        {
+          "description": "Multi-curve IBOR / term-rate projection curve (`\"EUR.EURIBOR.6M.IRS\"`, `\"EUR.EURIBOR.3M.IRS\"`).",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "ibor_curve"
+            },
+            "convention": {
+              "description": "IBOR swap convention ID.",
+              "type": "string"
+            },
+            "tenors": {
+              "description": "Pillar tenors (`[\"6M\", \"1Y\", \"2Y\", \"5Y\", \"10Y\"]`).",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "discount_curve": {
+              "description": "Optional explicit discount curve ID override; defaults to the currency's domestic OIS curve.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "interpolation": {
+              "description": "Optional curve interpolation override (`log_linear` default).",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/InterpolationMethod"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "convention",
+            "tenors"
+          ]
+        },
+        {
+          "description": "Pre-bootstrapped zero-rate or discount-factor curve (`ZERO:<ID>:<PILLAR>` or `DF:<ID>:<PILLAR>`).",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "direct_rate_curve"
+            },
+            "curve_id": {
+              "description": "Curve identifier (`\"USD.CUSTOM.ZERO\"`, `\"USD.TREASURY.FUNDING\"`).",
+              "type": "string"
+            },
+            "currency": {
+              "description": "Optional currency code.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "is_discount_default": {
+              "description": "Whether this curve registers as the default `(currency, currency)` discount route (`true` default).",
+              "type": "boolean",
+              "default": true
+            },
+            "route_index": {
+              "description": "Optional rate index routed to this curve in `ForecastRouting`.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "input_kind": {
+              "description": "Pillar value convention (`zero_rate` or `discount_factor`).",
+              "$ref": "#/$defs/DirectRateInputKind",
+              "default": "zero_rate"
+            },
+            "compounding": {
+              "description": "Zero-rate compounding convention (`continuous` default).",
+              "$ref": "#/$defs/ZeroCompoundingKind",
+              "default": "continuous"
+            },
+            "day_count": {
+              "description": "Optional curve time day-count override (`act_365_f` default).",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/DayCount"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "interpolation": {
+              "description": "Optional curve interpolation override (`log_linear` default).",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/InterpolationMethod"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "pillars": {
+              "description": "Pillar tenors or ISO dates (`[\"1M\", \"6M\", \"1Y\", \"5Y\", \"10Y\"]`).",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "curve_id",
+            "pillars"
+          ]
+        },
+        {
+          "description": "FX spot rate (`\"EURUSD\"`, `\"USDJPY\"`).",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "fx_spot"
+            },
+            "pair": {
+              "description": "Currency pair code.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "pair"
+          ]
+        },
+        {
+          "description": "Cross-currency basis discount curve (`\"GBP.SONIA.OIS\"`, `\"USD.SOFR.OIS\"`).",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "xcs_curve"
+            },
+            "base_ois_convention": {
+              "description": "Base OIS convention.",
+              "type": "string"
+            },
+            "quote_ois_convention": {
+              "description": "Quote OIS convention.",
+              "type": "string"
+            },
+            "tenors": {
+              "description": "Pillar tenors.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "interpolation": {
+              "description": "Optional curve interpolation override (`log_linear` default).",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/InterpolationMethod"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "base_ois_convention",
+            "quote_ois_convention",
+            "tenors"
+          ]
+        },
+        {
+          "description": "ISDA standard-CDS survival curve (`\"ACME.SNRFOR.USD.XR14\"`).",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "cds_curve"
+            },
+            "credit_id": {
+              "description": "Canonical credit curve ID.",
+              "type": "string"
+            },
+            "terms": {
+              "description": "Pillar terms (`[\"1Y\", \"3Y\", \"5Y\"]`).",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "running_coupon": {
+              "description": "Standard running coupon (`0.01` = 100bp).",
+              "type": "number",
+              "format": "double"
+            },
+            "recovery_rate": {
+              "description": "Recovery rate in `[0, 1)`.",
+              "type": "number",
+              "format": "double"
+            },
+            "use_upfront": {
+              "description": "Whether quotes are upfront fractions (`true`) or par spreads (`false`).",
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "required": [
+            "type",
+            "credit_id",
+            "terms",
+            "running_coupon",
+            "recovery_rate"
+          ]
+        },
+        {
+          "description": "Pre-bootstrapped credit hazard-rate or survival curve (`HAZARD:<ID>:<PILLAR>` or `SURV:<ID>:<PILLAR>`).",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "direct_credit_curve"
+            },
+            "credit_id": {
+              "description": "Canonical 4-part credit curve ID (`\"ACME.SNRFOR.USD.XR14\"`).",
+              "type": "string"
+            },
+            "input_kind": {
+              "description": "Pillar value convention (`hazard_rate` or `survival_probability`).",
+              "$ref": "#/$defs/DirectCreditInputKind",
+              "default": "hazard_rate"
+            },
+            "recovery_rate": {
+              "description": "Default recovery rate metadata in `[0, 1)`.",
+              "type": "number",
+              "format": "double",
+              "default": 0.4
+            },
+            "interpolation": {
+              "description": "Optional curve interpolation override (`log_linear` default).",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/InterpolationMethod"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "pillars": {
+              "description": "Pillar terms or ISO dates (`[\"1Y\", \"3Y\", \"5Y\", \"10Y\"]`).",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "credit_id",
+            "pillars"
+          ]
+        },
+        {
+          "description": "ATM swaption volatility cube.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "swaption_atm_cube"
+            },
+            "convention": {
+              "description": "Underlying OIS convention.",
+              "type": "string"
+            },
+            "expiries": {
+              "description": "Option expiries (`[\"1Y\", \"2Y\"]`).",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "swap_tenors": {
+              "description": "Underlying swap tenors (`[\"2Y\", \"5Y\"]`).",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "model": {
+              "description": "Quotation model (`lognormal`, `normal`, `shifted_lognormal`).",
+              "$ref": "#/$defs/VolatilityModel"
+            }
+          },
+          "required": [
+            "type",
+            "convention",
+            "expiries",
+            "swap_tenors",
+            "model"
+          ]
+        },
+        {
+          "description": "Stripped caplet volatility curve.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "caplet_surface"
+            },
+            "convention": {
+              "description": "Underlying rate convention.",
+              "type": "string"
+            },
+            "tenors": {
+              "description": "Term cap tenors.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "strike": {
+              "description": "Cap strike.",
+              "type": "number",
+              "format": "double"
+            },
+            "model": {
+              "description": "Quotation model.",
+              "$ref": "#/$defs/VolatilityModel"
+            }
+          },
+          "required": [
+            "type",
+            "convention",
+            "tenors",
+            "strike",
+            "model"
+          ]
+        },
+        {
+          "description": "3-pillar SABR FX volatility smile surface (`ATM`, `25RR`, `25BF`).",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "fx_vol_surface"
+            },
+            "pair": {
+              "description": "Currency pair code.",
+              "type": "string"
+            },
+            "expiries": {
+              "description": "Expiry tenors (`[\"3M\", \"6M\", \"1Y\"]`).",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "pair",
+            "expiries"
+          ]
+        },
+        {
+          "description": "Strike-grid SABR FX implied volatility surface (`FXSTRIKE:<PAIR>:<EXP>:<STRIKE>`).",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "fx_strike_vol_surface"
+            },
+            "pair": {
+              "description": "Currency pair code.",
+              "type": "string"
+            },
+            "expiries": {
+              "description": "Expiry tenors or ISO dates (`[\"3M\", \"6M\", \"1Y\"]`).",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "strikes": {
+              "description": "Ascending positive strikes (`>= 3`).",
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "double"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "pair",
+            "expiries",
+            "strikes"
+          ]
+        },
+        {
+          "description": "Equity index or single-stock spot (`\"SPX\"`, `\"AAPL\"`).",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "equity_spot"
+            },
+            "index": {
+              "description": "Underlying identifier.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "index"
+          ]
+        },
+        {
+          "description": "Continuous dividend-discount curve from forward quotes (`\"EQ.FWD:<INDEX>:<TENOR>\"`).",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "equity_dividend_curve"
+            },
+            "index": {
+              "description": "Underlying identifier.",
+              "type": "string"
+            },
+            "tenors": {
+              "description": "Pillar tenors.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "index",
+            "tenors"
+          ]
+        },
+        {
+          "description": "Listed equity option SSVI surface (`\"CBOE.SPX.OPT\"`).",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "equity_ssvi_surface"
+            },
+            "contract_id": {
+              "description": "Listed option contract ID.",
+              "type": "string"
+            },
+            "expiries": {
+              "description": "Option expiries.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "strikes": {
+              "description": "Ascending positive strikes (`>= 3`).",
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "double"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "contract_id",
+            "expiries",
+            "strikes"
+          ]
+        },
+        {
+          "description": "Contract-month commodity futures/forward curve (`\"CM.FWD:<INDEX>:<MONTH>\"`).",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "commodity_forward_curve"
+            },
+            "index": {
+              "description": "Commodity benchmark index (`\"WTI\"`, `\"BRENT\"`, `\"HENRY_HUB\"`, `\"GOLD\"`).",
+              "type": "string"
+            },
+            "contract_months": {
+              "description": "Ascending contract months (`[\"H27\", \"M27\", \"U27\", \"Z27\"]`).",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "seasonality": {
+              "description": "Optional 12-month multiplicative seasonality multipliers.",
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "number",
+                "format": "double"
+              },
+              "minItems": 12,
+              "maxItems": 12
+            }
+          },
+          "required": [
+            "type",
+            "index",
+            "contract_months"
+          ]
+        },
+        {
+          "description": "Forward CPI inflation curve (`\"ZCINF:<INDEX>:<TENOR>\"`).",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "cpi_curve"
+            },
+            "index": {
+              "description": "CPI index identifier (`\"US.CPI.U\"`, `\"EU.HICP.EX.TOBACCO\"`, `\"UK.RPI\"`).",
+              "type": "string"
+            },
+            "currency": {
+              "description": "Nominal discount currency (`\"USD\"`, `\"EUR\"`, `\"GBP\"`).",
+              "type": "string"
+            },
+            "base_cpi": {
+              "description": "Base CPI fixing (`> 0`).",
+              "type": "number",
+              "format": "double"
+            },
+            "observation_lag_months": {
+              "description": "Observation lag in whole months (`3` US/EU, `2` UK).",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "tenors": {
+              "description": "Ascending zero-coupon inflation swap tenors (`>= 2`, e.g. `[\"1Y\", \"2Y\", \"5Y\", \"10Y\"]`).",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "seasonality": {
+              "description": "Optional 12-month multiplicative CPI seasonality factors.",
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "number",
+                "format": "double"
+              },
+              "minItems": 12,
+              "maxItems": 12
+            }
+          },
+          "required": [
+            "type",
+            "index",
+            "currency",
+            "base_cpi",
+            "observation_lag_months",
+            "tenors"
+          ]
+        }
+      ]
+    },
+    "InterpolationMethod": {
+      "description": "Interpolation configuration held by a curve specification.",
+      "oneOf": [
+        {
+          "description": "Piecewise linear values.",
+          "type": "object",
+          "properties": {
+            "method": {
+              "type": "string",
+              "const": "linear"
+            }
+          },
+          "required": [
+            "method"
+          ]
+        },
+        {
+          "description": "Log-linear discount factors.",
+          "type": "object",
+          "properties": {
+            "method": {
+              "type": "string",
+              "const": "log_linear"
+            }
+          },
+          "required": [
+            "method"
+          ]
+        },
+        {
+          "description": "Linear continuously compounded zero rates.",
+          "type": "object",
+          "properties": {
+            "method": {
+              "type": "string",
+              "const": "linear_zero_rate"
+            }
+          },
+          "required": [
+            "method"
+          ]
+        },
+        {
+          "description": "Piecewise-flat instantaneous forwards.",
+          "type": "object",
+          "properties": {
+            "method": {
+              "type": "string",
+              "const": "flat_forward"
+            }
+          },
+          "required": [
+            "method"
+          ]
+        },
+        {
+          "description": "Hagan–West monotone convex.",
+          "type": "object",
+          "properties": {
+            "method": {
+              "type": "string",
+              "const": "monotone_convex"
+            }
+          },
+          "required": [
+            "method"
+          ]
+        },
+        {
+          "description": "Natural cubic spline.",
+          "type": "object",
+          "properties": {
+            "method": {
+              "type": "string",
+              "const": "natural_cubic"
+            }
+          },
+          "required": [
+            "method"
+          ]
+        },
+        {
+          "description": "Clamped cubic spline with endpoint slopes.",
+          "type": "object",
+          "properties": {
+            "method": {
+              "type": "string",
+              "const": "clamped_cubic"
+            },
+            "start_slope": {
+              "description": "Slope at the first node.",
+              "type": "number",
+              "format": "double"
+            },
+            "end_slope": {
+              "description": "Slope at the last node.",
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "required": [
+            "method",
+            "start_slope",
+            "end_slope"
+          ]
+        },
+        {
+          "description": "Least-squares B-spline.",
+          "type": "object",
+          "properties": {
+            "method": {
+              "type": "string",
+              "const": "b_spline"
+            },
+            "degree": {
+              "description": "Polynomial degree.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "basis_count": {
+              "description": "Number of basis functions.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "method",
+            "degree",
+            "basis_count"
+          ]
+        }
+      ]
+    },
+    "DayCount": {
+      "description": "A supported accrual day-count convention.",
+      "oneOf": [
+        {
+          "description": "Actual days divided by 360.",
+          "type": "string",
+          "const": "act_360"
+        },
+        {
+          "description": "Actual days divided by 365, fixed.",
+          "type": "string",
+          "const": "act_365_f"
+        },
+        {
+          "description": "Actual days divided by 366 when the period contains 29 February, otherwise 365.",
+          "type": "string",
+          "const": "act_365_l"
+        },
+        {
+          "description": "Actual/actual, split at calendar-year boundaries.",
+          "type": "string",
+          "const": "act_act_isda"
+        },
+        {
+          "description": "Actual/actual using the notional regular ICMA reference periods.",
+          "type": "string",
+          "const": "act_act_icma"
+        },
+        {
+          "description": "US 30/360 bond basis.",
+          "type": "string",
+          "const": "thirty360_bond_basis"
+        },
+        {
+          "description": "30E/360 with both day-of-month values capped at 30.",
+          "type": "string",
+          "const": "thirty_e360"
+        },
+        {
+          "description": "Eurobond 30E/360 with both day-of-month values capped at 30, including February month end.",
+          "type": "string",
+          "const": "thirty360_eurobond"
+        },
+        {
+          "description": "30E/360 ISDA, including February month-end treatment.",
+          "type": "string",
+          "const": "thirty_e360_isda"
+        },
+        {
+          "description": "One whole year per accrual period.",
+          "type": "string",
+          "const": "one_one"
+        },
+        {
+          "description": "Business days divided by 252.",
+          "type": "string",
+          "const": "bus252"
+        }
+      ]
+    },
+    "DirectRateInputKind": {
+      "description": "Pillar input value convention for [`MarketStageSpec::DirectRateCurve`].",
+      "oneOf": [
+        {
+          "description": "Zero-rate pillars (`ZERO:<CURVE_ID>:<PILLAR>`).",
+          "type": "string",
+          "const": "zero_rate"
+        },
+        {
+          "description": "Raw discount-factor pillars (`DF:<CURVE_ID>:<PILLAR>`).",
+          "type": "string",
+          "const": "discount_factor"
+        }
+      ]
+    },
+    "ZeroCompoundingKind": {
+      "description": "Zero-rate compounding convention for [`MarketStageSpec::DirectRateCurve`].",
+      "oneOf": [
+        {
+          "description": "Continuously compounded (`DF = exp(-r * t)`).",
+          "type": "string",
+          "const": "continuous"
+        },
+        {
+          "description": "Annually compounded (`DF = (1 + r)^(-t)`).",
+          "type": "string",
+          "const": "annual"
+        },
+        {
+          "description": "Semi-annually compounded (`DF = (1 + r/2)^(-2*t)`).",
+          "type": "string",
+          "const": "semi_annual"
+        },
+        {
+          "description": "Simply compounded (`DF = 1 / (1 + r * t)`).",
+          "type": "string",
+          "const": "simple"
+        }
+      ]
+    },
+    "DirectCreditInputKind": {
+      "description": "Pillar input value convention for [`MarketStageSpec::DirectCreditCurve`].",
+      "oneOf": [
+        {
+          "description": "Average continuously compounded hazard-rate pillars (`HAZARD:<CREDIT_ID>:<PILLAR>`).",
+          "type": "string",
+          "const": "hazard_rate"
+        },
+        {
+          "description": "Direct survival-probability pillars (`SURV:<CREDIT_ID>:<PILLAR>`).",
+          "type": "string",
+          "const": "survival_probability"
+        }
+      ]
+    },
+    "VolatilityModel": {
+      "description": "Volatility quotation convention used by forward option models, surfaces, and cubes.",
+      "oneOf": [
+        {
+          "description": "Normal (Bachelier) annualised rate volatility, supporting signed forwards and strikes.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "normal"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Standard lognormal Black-76 annualised volatility (`F > 0, K > 0`).",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "black76"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Displaced lognormal Black-76 annualised volatility (`F + shift > 0, K + shift > 0`).",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "shifted_black76"
+            },
+            "shift": {
+              "description": "Non-negative rate/price displacement added to both forward and strike.",
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "required": [
+            "type",
+            "shift"
+          ]
+        }
+      ]
+    }
+  }
+}
